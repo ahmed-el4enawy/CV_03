@@ -1,4 +1,4 @@
-# CV_02: Edge & Boundary Detection System
+# CV_03: Feature Detection, Descriptors & Matching
 
 **Team number:** 12  
 **Team members:**
@@ -10,169 +10,154 @@
 
 ## Executive Summary
 
-This project presents a high-performance, full-stack computer vision system focused on edge detection, shape recognition, and object segmentation. Developed to demonstrate a deep understanding of core algorithmic principles, the system bypasses standard black-box libraries (like OpenCV's built-in functions) in favor of a **First-Principles C++ Engine**. It features custom implementations of the Canny Edge Detector, Hough Transforms, and an Active Contour Model (Greedy Snake), all seamlessly integrated into a modern Django-based web interface via `pybind11`.
+This project implements a complete feature detection, description, and matching pipeline for grayscale and color images. Developed entirely from scratch in **C++17**, the system bypasses standard OpenCV algorithmic functions in favor of first-principles implementations. It features custom Harris corner detection, λ⁻ (lambda-minus) corner detection, Scale Invariant Feature Transform (SIFT) descriptors, and feature matching using both Sum of Squared Differences (SSD) and Normalized Cross Correlation (NCC). All algorithms report computation times. The engine is integrated into a modern Django web interface via `pybind11`.
 
 ---
 
 ## Table of Contents
 
-1. [Project Overview](#1-project-overview)
-2. [Key Features](#2-key-features)
-3. [System Architecture](#3-system-architecture)
-4. [Installation](#4-installation)
-5. [Usage Instructions](#5-usage-instructions)
-6. [Technical Specifications](#6-technical-specifications)
-7. [File Descriptions](#7-file-descriptions)
-8. [Acknowledgments](#8-acknowledgments)
+1. [Tasks Implemented](#1-tasks-implemented)
+2. [System Architecture](#3-system-architecture)
+3. [Installation](#4-installation)
+4. [Usage Instructions](#5-usage-instructions)
+5. [Technical Specifications](#6-technical-specifications)
+6. [File Descriptions](#7-file-descriptions)
 
 ---
 
-## 1. Project Overview
+## 1. Tasks Implemented
 
-### Background
-Edge detection and boundary segmentation are foundational tasks in computer vision, serving as the critical first step for object recognition, medical image analysis, and autonomous tracking. Techniques range from parametric shape detection (Hough Transform) to energy-minimizing splines that dynamically adapt to object boundaries (Active Contours / Snakes).
+### A) Feature Detection
+* **Harris Corner Detection**: Extract unique features using the Harris operator. The response function R = det(M) − k·trace(M)² is computed from the structure tensor with Gaussian-windowed gradient products.
+* **λ⁻ (Lambda-Minus) Detection**: Extract corners using the smallest eigenvalue of the structure tensor: λ⁻ = (trace − √(trace² − 4·det)) / 2. Both methods include non-maximum suppression and report computation time.
 
-### Problem Statement
-While modern libraries provide high-level APIs for these tasks, they abstract away the mathematical and physical mechanics of image processing. Furthermore, implementing iterative optimization algorithms (like Snakes) in high-level languages like Python introduces severe performance bottlenecks, making interactive web-based segmentation sluggish and computationally expensive.
+### B) SIFT Descriptors
+* **Scale Invariant Feature Transform**: Generate feature descriptors from scratch:
+  - Gaussian scale space construction (octaves × scales)
+  - Difference of Gaussians (DoG) computation
+  - Keypoint detection as DoG extrema (3×3×3 neighborhood)
+  - Edge and low-contrast rejection via Hessian ratio test
+  - Dominant orientation assignment (36-bin histogram)
+  - 4×4×8 = 128-dimensional descriptor with trilinear interpolation
+  - Descriptor normalization with 0.2 clamp
+* Reports computation time.
 
-### Solution
-This project implements a complete "digital pipeline" from the browser to the CPU. It strictly isolates the heavy mathematical computations in an optimized **C++17 Core Engine**, while maintaining a flexible Python/Django backend. The frontend provides a rich, interactive Canvas API allowing users to draw initial freehand contours, which are mathematically downsampled and passed to the C++ engine for high-speed gradient descent and Laplacian smoothing.
-
----
-
-## 2. Key Features
-
-### First-Principles Vision Engine (C++)
-* **Custom Canny Edge Detection**: Implements a complete pipeline from scratch: Gaussian blurring, Sobel directional gradients, Non-Maximum Suppression (NMS), and BFS-based Hysteresis Thresholding.
-* **Enhanced Hough Transforms**: 
-  * *Lines*: Extracts exact segments using line-projection and optimized accumulator voting.
-  * *Circles*: Utilizes gradient-direction voting to drastically reduce the 3D parameter space.
-  * *Ellipses*: Implements anti-parallel gradient pairing and moment-based ellipse fitting.
-
-### Active Contour Model (Greedy Snake)
-* **Energy Minimization**: Dynamically fits a closed contour to an object by balancing Image Energy (edges) and Internal Energy (elasticity and curvature).
-* **Distance Transform Navigation**: Uses a Chamfer 2-pass distance map rather than raw gradients, dramatically increasing the "capture range" (magnetic pull) of the object's edges.
-* **Geometric Extraction**: Automatically generates 8-connectivity Freeman Chain Codes and calculates real-world metrics like Perimeter and Area (using the Shoelace formula).
-
-### Interactive Web Dashboard (GUI)
-* **Freehand Canvas Integration**: Users can sketch rough boundaries directly onto images via the browser.
-* **Real-Time Downsampling**: The frontend JavaScript calculates cumulative arc length to interpolate and reduce thousands of raw mouse coordinates into exactly 60 equidistant anchor points.
-* **Parametric Sliders**: Real-time control over Canny thresholds, Hough voting bins, and Snake energy weights (Alpha, Beta, Gamma).
+### C) Feature Matching
+* **Sum of Squared Differences (SSD)**: Match descriptors between image pairs using SSD distance with Lowe's ratio test for robust matching.
+* **Normalized Cross Correlation (NCC)**: Match using zero-mean NCC with threshold and ratio test.
+* Both methods report matching computation time.
 
 ---
 
-## 3. System Architecture
+## 2. System Architecture
 
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
-│                  Graphical User Interface (GUI)                 │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐   │
-│  │ HTML5 Canvas │  │ Control Panel│  │ Diagnostic Dashboard │   │
-│  │ (Freehand)   │  │ (JS Sliders) │  │ (Images & Metrics)   │   │
-│  └──────┬───────┘  └──────┬───────┘  └──────────▲───────────┘   │
-└─────────│─────────────────│─────────────────────│───────────────┘
-          │ (JSON/Points)   │ (FormData)          │ (JSON Results)
-┌─────────▼─────────────────▼─────────────────────┴───────────────┐
-│              Django Backend (Python / views.py)                 │
-│  - Receives AJAX requests, handles File I/O (Uploads)           │
-│  - Parses JSON points and routes data via pybind11 bridge       │
+│                  Web Interface (Browser)                        │
+│  ┌────────────────┐  ┌──────────────┐  ┌────────────────────┐  │
+│  │ Tab Navigation │  │ Control Panel│  │ Results Dashboard  │  │
+│  │ (3 Tabs)       │  │ (Sliders)    │  │ (Images + Timing)  │  │
+│  └──────┬─────────┘  └──────┬───────┘  └──────────▲─────────┘  │
+└─────────│────────────────────│─────────────────────│────────────┘
+          │ (File Upload)      │ (FormData)          │ (JSON)
+┌─────────▼────────────────────▼─────────────────────┴────────────┐
+│              Django Backend (Python / views.py)                  │
+│  - Handles image upload, routes to C++ engine via pybind11      │
+│  - Returns JSON with result image URLs and timing data          │
 └───────────────────────────┬─────────────────────────────────────┘
-                            │ (std::vector & cv::Mat)
+                            │ (pybind11)
 ┌───────────────────────────▼─────────────────────────────────────┐
-│              C++ Core Vision Engine (cv_core)                   │
+│              C++ Core Engine (cv_core.pyd)                       │
 │  ┌─────────────────────────────────────────────────────────┐    │
-│  │  Phase 1: Pre-processing & Fields                       │    │
-│  │  - Custom Canny Edge & Distance Transform Map           │    │
-│  │  - Sobel Gradients (dx, dy) generation                  │    │
+│  │  From-scratch algorithms (cv_custom_algorithms.h):      │    │
+│  │  • Gaussian Blur (separable)  • Sobel gradients         │    │
+│  │  • Harris corners             • λ⁻ corners              │    │
+│  │  • SIFT (full pipeline)       • SSD matching            │    │
+│  │  • NCC matching               • Drawing primitives      │    │
 │  └─────────────────────────────────────────────────────────┘    │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │  Phase 2: Optimization Loop (Snake)                     │    │
-│  │  - Gradient Descent (moves points towards dP/dx)        │    │
-│  │  - Laplacian Smoothing (maintains spatial continuity)   │    │
-│  └─────────────────────────────────────────────────────────┘    │
+│  OpenCV used ONLY for: cv::Mat, cv::imread, cv::imwrite        │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 4. Installation
+## 3. Installation
 
 ### Prerequisites
 * Python 3.12+
-* CMake 3.15 or higher
 * OpenCV 4.x (C++ binaries installed and added to `PATH`)
-* A modern C++17 Compiler (e.g., MSVC v142/v143, GCC, or Clang)
+* A C++17 compiler (MSVC, GCC, or Clang)
 
-### Installation Steps
-1. **Clone the repository** to your local machine.
-2. **Set up the virtual environment & install Python dependencies:**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-3. **Build the C++ Core Engine:**
-   Ensure `OpenCV_DIR` is correctly mapped in your environment variables, then run the pybind11 build script:
-   ```bash
-   python build_cv_core.py build_ext --inplace
-   ```
-   *(This will generate the `cv_core.pyd` or `cv_core.so` dynamic library).*
-4. **Run the Django Server:**
-   ```bash
-   python manage.py runserver
-   ```
+### Setup
+```bash
+# Install Python dependencies
+pip install -r requirements.txt
+
+# Build the C++ engine
+python build_cv_core.py build_ext --inplace
+
+# Run the server
+python manage.py runserver 8000
+```
+
+Open `http://localhost:8000` in your browser.
 
 ---
 
-## 5. Usage Instructions
+## 4. Usage Instructions
 
-### Running a Detection Task
-1. **Upload an Image:** Open the application in your browser (`http://localhost:8000`) and upload a target image using the left-hand panel.
-2. **Task 1: Hough Transform:**
-   * Adjust the Canny thresholds and geometric voting parameters (rho, theta, min radius).
-   * Click "Detect Shapes" to generate the 6-panel output showing isolated lines, circles, ellipses, and combined geometries.
-3. **Task 2: Active Contours (Snake):**
-   * Click **"✏️ Draw Contour"**.
-   * Click and drag your mouse around the object of interest to form a rough boundary.
-   * Adjust the energy weights:
-     * **Alpha ($\alpha$)**: Controls the continuity and elasticity of the contour.
-     * **Beta ($\beta$)**: Controls the curvature and stiffness/smoothness.
-     * **Gamma ($\gamma$)**: Controls the image energy (magnetic pull towards the object's edges).
-   * Click "Run Snake" to execute the C++ optimization. The final segmented object, along with its Area, Perimeter, and Chain Code, will be displayed.
+### Tab 1: Feature Detection
+1. Upload an image (grayscale or color).
+2. Adjust Harris parameters (k, threshold, NMS radius) and λ⁻ parameters.
+3. Click **"Detect Features"** to run both detectors simultaneously.
+4. View detected corners with corner count and computation time badges.
 
----
+### Tab 2: SIFT Descriptors
+1. Upload an image.
+2. Adjust SIFT parameters (octaves, scales, contrast/edge thresholds).
+3. Click **"Generate Descriptors"** to extract SIFT keypoints.
+4. View keypoints with orientation arrows, count, descriptor dimension, and timing.
 
-## 6. Technical Specifications
-
-### Snake Energy Functional
-The active contour minimizes the total energy functional. In this implementation, the optimization is handled via a greedy approach:
-
-$$E_{snake} = \int (\alpha E_{cont} + \beta E_{curv} + \gamma E_{img}) ds$$
-
-* **$E_{img}$** is optimized via Gradient Descent against a Chamfer 2-pass distance transform, ensuring a wide capture range.
-* **$E_{cont} + E_{curv}$** is approximated efficiently using Laplacian Smoothing (averaging neighboring points with dynamic anchoring).
-
-### Geometric Feature Extraction
-The area enclosed by the active contour is calculated rigorously using the **Shoelace Formula** over the final converged polynomial points:
-
-$$Area = 0.5 \times \left| \sum (x_i \cdot y_{i+1} - x_{i+1} \cdot y_i) \right|$$
+### Tab 3: Feature Matching
+1. Upload **two images**.
+2. Adjust matching thresholds (SSD ratio / NCC threshold).
+3. Click **"Match (SSD)"** or **"Match (NCC)"**.
+4. View side-by-side match visualization with per-stage timing breakdown.
 
 ---
 
-## 7. File Descriptions
+## 5. Technical Specifications
 
-* **`cv_custom_algorithms.h`**: The mathematical foundation. Contains from-scratch C++ implementations of Gaussian Blur, Sobel, Canny, Hough Transforms (Lines/Circles/Ellipses), and Distance Transforms.
-* **`cv_core.cpp`**: The primary engine and `pybind11` wrapper. Houses the 2-phase Greedy Snake algorithm and handles data conversion between Python types and C++ STL/OpenCV structures.
-* **`views.py`**: The Django controllers. Responsible for handling HTTP requests, decoding JSON geometry, managing file I/O, and routing variables to the C++ engine.
-* **`app.js`**: The interactive frontend brain. Handles the Canvas API, mouse tracking, and features a crucial `downsampleContour` function that uses linear interpolation to compress raw freehand sketches into 60 equidistant nodes.
-* **`build_cv_core.py`**: A `setuptools` build script utilizing `Pybind11Extension` to locate OpenCV headers/libraries and compile the C++ source into a Python-importable module.
+### Harris Corner Response
+$$R = \det(M) - k \cdot \text{trace}(M)^2$$
+
+where M is the structure tensor:
+$$M = \begin{bmatrix} \sum I_x^2 & \sum I_x I_y \\ \sum I_x I_y & \sum I_y^2 \end{bmatrix}$$
+
+### Lambda-Minus
+$$\lambda^- = \frac{\text{trace}(M) - \sqrt{\text{trace}(M)^2 - 4 \cdot \det(M)}}{2}$$
+
+### SIFT Descriptor
+128-dimensional vector from a 4×4 grid of 8-bin orientation histograms, normalized and clamped at 0.2.
 
 ---
 
-## 8. Acknowledgments
+## 6. File Descriptions
+
+| File | Description |
+|------|-------------|
+| `cv_custom_algorithms.h` | From-scratch C++ implementations: Gaussian blur, Sobel, Harris, λ⁻, SIFT (scale space, DoG, descriptors), SSD/NCC matching, drawing primitives |
+| `cv_core.cpp` | pybind11 module exposing 5 functions with std::chrono timing |
+| `build_cv_core.py` | setuptools build script for compiling the C++ module |
+| `detector/views.py` | Django API views for all algorithms |
+| `detector/templates/detector/home.html` | Single-page UI with 3-tab layout |
+| `static/css/style.css` | Dark theme with green/cyan accents |
+| `static/js/app.js` | Frontend logic: tabs, upload, sliders, API calls, zoom |
+| `cv_project/settings.py` | Django configuration |
+| `cv_project/urls.py` | URL routing for 6 API endpoints |
+
+---
 
 **Institution:** Cairo University, Faculty of Engineering  
 **Department:** Systems & Biomedical Engineering  
-**Course:** Computer Vision (CV_02)  
-
-*(This project demonstrates low-level systems programming and high-level web integration for academic engineering purposes).*
+**Course:** Computer Vision (Assignment 3)

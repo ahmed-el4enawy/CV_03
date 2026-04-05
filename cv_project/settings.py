@@ -1,4 +1,4 @@
-"""Django settings for CV_02."""
+"""Django settings for CV_03."""
 
 from pathlib import Path
 

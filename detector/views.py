@@ -1,8 +1,7 @@
-"""Views for the detector app."""
+"""Views for the detector app — CV_03."""
 
 import os
 import uuid
-import json
 
 from django.conf import settings
 from django.http import JsonResponse
@@ -48,6 +47,12 @@ def _media_url(abs_path):
     return settings.MEDIA_URL + rel.replace("\\", "/")
 
 
+def _results_dir():
+    d = os.path.join(settings.MEDIA_ROOT, "results")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
 # ── Single page ───────────────────────────────────────────────────
 
 def home(request):
@@ -64,10 +69,10 @@ def api_upload(request):
     return JsonResponse({"path": path, "url": _media_url(path)})
 
 
-# ── API: Hough detection ──────────────────────────────────────────
+# ── API: Harris Corner Detection ──────────────────────────────────
 
 @csrf_exempt
-def api_hough(request):
+def api_harris(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=400)
 
@@ -75,47 +80,26 @@ def api_hough(request):
     if not img_path or not os.path.isfile(img_path):
         return JsonResponse({"error": "Invalid image path"}, status=400)
 
-    results_dir = os.path.join(settings.MEDIA_ROOT, "results")
-    os.makedirs(results_dir, exist_ok=True)
-    prefix = os.path.join(results_dir, uuid.uuid4().hex)
+    out_path = os.path.join(_results_dir(), f"{uuid.uuid4().hex}_harris.png")
 
-    result = cv_core.detect_all_shapes(
-        img_path, prefix,
-        float(request.POST.get("canny_t1", 50)),
-        float(request.POST.get("canny_t2", 150)),
-        3,
-        float(request.POST.get("rho", 1.0)),
-        float(request.POST.get("theta_deg", 1.0)),
-        int(request.POST.get("line_thresh", 50)),
-        float(request.POST.get("min_line_len", 50)),
-        float(request.POST.get("max_line_gap", 10)),
-        float(request.POST.get("dp", 1.2)),
-        float(request.POST.get("min_dist", 30)),
-        float(request.POST.get("circle_p1", 100)),
-        float(request.POST.get("circle_p2", 30)),
-        int(request.POST.get("min_r", 0)),
-        int(request.POST.get("max_r", 0)),
-        int(request.POST.get("min_contour_pts", 20)),
-        float(request.POST.get("ellipse_min_dist", 2.0)),
-        int(request.POST.get("ellipse_votes", 250)),
+    result = cv_core.harris_detect(
+        img_path, out_path,
+        float(request.POST.get("k", 0.04)),
+        float(request.POST.get("threshold", 1e6)),
+        int(request.POST.get("nms_radius", 5)),
     )
 
     return JsonResponse({
-        "edges":         _media_url(result["edges"]),
-        "lines":         _media_url(result["lines"]),
-        "circles":       _media_url(result["circles"]),
-        "ellipses":      _media_url(result["ellipses"]),
-        "combined":      _media_url(result["combined"]),
-        "line_count":    result["line_count"],
-        "circle_count":  result["circle_count"],
-        "ellipse_count": result["ellipse_count"],
+        "output": _media_url(result["output"]),
+        "corner_count": result["corner_count"],
+        "time_ms": round(result["time_ms"], 2),
     })
 
 
-# ── API: Snake detection ──────────────────────────────────────────
+# ── API: Lambda-Minus (λ⁻) Corner Detection ──────────────────────
 
 @csrf_exempt
-def api_snake(request):
+def api_lambda_minus(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=400)
 
@@ -123,43 +107,115 @@ def api_snake(request):
     if not img_path or not os.path.isfile(img_path):
         return JsonResponse({"error": "Invalid image path"}, status=400)
 
-    results_dir = os.path.join(settings.MEDIA_ROOT, "results")
-    os.makedirs(results_dir, exist_ok=True)
-    out_path = os.path.join(results_dir, f"{uuid.uuid4().hex}_snake.png")
+    out_path = os.path.join(_results_dir(), f"{uuid.uuid4().hex}_lambda.png")
 
-    # Common energy parameters
-    alpha = float(request.POST.get("alpha", 1.0))
-    beta = float(request.POST.get("beta", 1.0))
-    gamma = float(request.POST.get("gamma", 1.5))
-    window = int(request.POST.get("window", 7))
-    iterations = int(request.POST.get("iterations", 100))
-
-    points_json = request.POST.get("points", "")
-
-    if points_json:
-        # ── Drawn-points mode ──
-        pts = json.loads(points_json)  # [[x1,y1], [x2,y2], ...]
-        init_points = [(int(p[0]), int(p[1])) for p in pts]
-        result = cv_core.active_contour_from_points(
-            img_path, out_path,
-            init_points,
-            alpha, beta, gamma, window, iterations,
-        )
-    else:
-        # ── Circle mode (legacy) ──
-        result = cv_core.active_contour_greedy(
-            img_path, out_path,
-            int(request.POST.get("center_x", 200)),
-            int(request.POST.get("center_y", 200)),
-            int(request.POST.get("radius", 100)),
-            int(request.POST.get("num_points", 60)),
-            alpha, beta, gamma, window, iterations,
-        )
+    result = cv_core.lambda_minus_detect(
+        img_path, out_path,
+        float(request.POST.get("threshold", 1e4)),
+        int(request.POST.get("nms_radius", 5)),
+    )
 
     return JsonResponse({
-        "contour":    _media_url(result["output"]),
-        "chain_code": result["chain_code"],
-        "perimeter":  round(result["perimeter"], 2),
-        "area":       round(result["area"], 2),
-        "num_points": result["num_points"],
+        "output": _media_url(result["output"]),
+        "corner_count": result["corner_count"],
+        "time_ms": round(result["time_ms"], 2),
+    })
+
+
+# ── API: SIFT Descriptor Generation ──────────────────────────────
+
+@csrf_exempt
+def api_sift(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=400)
+
+    img_path = request.POST.get("image_path", "")
+    if not img_path or not os.path.isfile(img_path):
+        return JsonResponse({"error": "Invalid image path"}, status=400)
+
+    out_path = os.path.join(_results_dir(), f"{uuid.uuid4().hex}_sift.png")
+
+    result = cv_core.sift_detect(
+        img_path, out_path,
+        int(request.POST.get("num_octaves", 4)),
+        int(request.POST.get("scales_per_octave", 3)),
+        float(request.POST.get("contrast_threshold", 0.04)),
+        float(request.POST.get("edge_threshold", 10.0)),
+    )
+
+    return JsonResponse({
+        "output": _media_url(result["output"]),
+        "keypoint_count": result["keypoint_count"],
+        "descriptor_dim": result["descriptor_dim"],
+        "time_ms": round(result["time_ms"], 2),
+    })
+
+
+# ── API: SSD Feature Matching ────────────────────────────────────
+
+@csrf_exempt
+def api_match_ssd(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=400)
+
+    path1 = request.POST.get("image_path_1", "")
+    path2 = request.POST.get("image_path_2", "")
+    if not path1 or not os.path.isfile(path1):
+        return JsonResponse({"error": "Invalid image 1 path"}, status=400)
+    if not path2 or not os.path.isfile(path2):
+        return JsonResponse({"error": "Invalid image 2 path"}, status=400)
+
+    out_path = os.path.join(_results_dir(), f"{uuid.uuid4().hex}_ssd.png")
+
+    result = cv_core.match_features_ssd(
+        path1, path2, out_path,
+        float(request.POST.get("ratio_threshold", 0.75)),
+        int(request.POST.get("num_octaves", 4)),
+        float(request.POST.get("contrast_threshold", 0.04)),
+    )
+
+    return JsonResponse({
+        "output": _media_url(result["output"]),
+        "kp_count_1": result["kp_count_1"],
+        "kp_count_2": result["kp_count_2"],
+        "match_count": result["match_count"],
+        "sift1_time_ms": round(result["sift1_time_ms"], 2),
+        "sift2_time_ms": round(result["sift2_time_ms"], 2),
+        "match_time_ms": round(result["match_time_ms"], 2),
+        "total_time_ms": round(result["total_time_ms"], 2),
+    })
+
+
+# ── API: NCC Feature Matching ────────────────────────────────────
+
+@csrf_exempt
+def api_match_ncc(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=400)
+
+    path1 = request.POST.get("image_path_1", "")
+    path2 = request.POST.get("image_path_2", "")
+    if not path1 or not os.path.isfile(path1):
+        return JsonResponse({"error": "Invalid image 1 path"}, status=400)
+    if not path2 or not os.path.isfile(path2):
+        return JsonResponse({"error": "Invalid image 2 path"}, status=400)
+
+    out_path = os.path.join(_results_dir(), f"{uuid.uuid4().hex}_ncc.png")
+
+    result = cv_core.match_features_ncc(
+        path1, path2, out_path,
+        float(request.POST.get("ncc_threshold", 0.7)),
+        int(request.POST.get("num_octaves", 4)),
+        float(request.POST.get("contrast_threshold", 0.04)),
+    )
+
+    return JsonResponse({
+        "output": _media_url(result["output"]),
+        "kp_count_1": result["kp_count_1"],
+        "kp_count_2": result["kp_count_2"],
+        "match_count": result["match_count"],
+        "sift1_time_ms": round(result["sift1_time_ms"], 2),
+        "sift2_time_ms": round(result["sift2_time_ms"], 2),
+        "match_time_ms": round(result["match_time_ms"], 2),
+        "total_time_ms": round(result["total_time_ms"], 2),
     })
