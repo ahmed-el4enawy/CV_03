@@ -201,7 +201,6 @@
             hideLoader();
 
             // Update UI
-            $('#placeholder-features').hidden = true;
             $('#results-features').hidden = false;
 
             $('#img-feat-original').src = state.features.url;
@@ -212,6 +211,9 @@
             $('#harris-time').textContent = harris.time_ms + ' ms';
             $('#lambda-count').textContent = lambda.corner_count + ' corners';
             $('#lambda-time').textContent = lambda.time_ms + ' ms';
+
+            // Scroll results into view
+            $('#results-features').scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (err) {
             hideLoader();
             alert('Detection failed: ' + err.message);
@@ -239,7 +241,6 @@
             const data = await res.json();
             hideLoader();
 
-            $('#placeholder-sift').hidden = true;
             $('#results-sift').hidden = false;
 
             $('#img-sift-original').src = state.sift.url;
@@ -248,6 +249,9 @@
             $('#sift-count').textContent = data.keypoint_count + ' keypoints';
             $('#sift-dim').textContent = data.descriptor_dim + '-D';
             $('#sift-time').textContent = data.time_ms + ' ms';
+
+            // Scroll results into view
+            $('#results-sift').scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (err) {
             hideLoader();
             alert('SIFT failed: ' + err.message);
@@ -286,7 +290,6 @@
                 return;
             }
 
-            $('#placeholder-matching').hidden = true;
             $('#results-matching').hidden = false;
             $('#match-stats-bar').hidden = false;
 
@@ -300,6 +303,9 @@
             $('#match-sift2-time').textContent = data.sift2_time_ms + ' ms';
             $('#match-match-time').textContent = data.match_time_ms + ' ms';
             $('#match-total-time').textContent = data.total_time_ms + ' ms';
+
+            // Scroll results into view
+            $('#results-matching').scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (err) {
             hideLoader();
             alert('Matching failed: ' + err.message);

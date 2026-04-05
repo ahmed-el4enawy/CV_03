@@ -3,6 +3,8 @@
  *  Premium Dark Theme with Green/Cyan Accents
  * ═══════════════════════════════════════════════════════════════════ */
 
+html { scroll-behavior: smooth; }
+
 /* ── CSS Variables ── */
 :root {
     --bg-primary: #0a0e17;
@@ -174,8 +176,8 @@ body {
 /* ── Panel Layout (side controls + results) ── */
 .panel-layout {
     display: grid;
-    grid-template-columns: 320px 1fr;
-    gap: 24px;
+    grid-template-columns: 260px 1fr;
+    gap: 16px;
     max-width: 1600px;
     margin: 0 auto;
 }
@@ -184,15 +186,15 @@ body {
 .controls-panel {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 10px;
 }
 
 /* ── Control Cards ── */
 .control-card {
     background: var(--bg-card);
     border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 20px;
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
     transition: var(--transition);
 }
 
@@ -202,27 +204,27 @@ body {
 }
 
 .card-title {
-    font-size: 0.85rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--text-secondary);
-    margin-bottom: 14px;
+    margin-bottom: 8px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
 
 .card-icon {
-    font-size: 1rem;
+    font-size: 0.85rem;
 }
 
 /* ── Upload Zone ── */
 .upload-zone {
     display: block;
     border: 2px dashed var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 24px;
+    border-radius: var(--radius-sm);
+    padding: 12px;
     text-align: center;
     cursor: pointer;
     transition: var(--transition);
@@ -242,7 +244,7 @@ body {
 }
 
 .upload-icon {
-    font-size: 1.5rem;
+    font-size: 1.1rem;
     color: var(--text-muted);
     transition: var(--transition);
 }
@@ -259,16 +261,16 @@ body {
 
 .thumb {
     width: 100%;
-    max-height: 120px;
+    max-height: 80px;
     object-fit: contain;
     border-radius: var(--radius-sm);
-    margin-top: 12px;
+    margin-top: 8px;
     border: 1px solid var(--border-color);
 }
 
 /* ── Slider Controls ── */
 .ctrl {
-    margin-bottom: 14px;
+    margin-bottom: 8px;
 }
 
 .ctrl:last-child {
@@ -279,9 +281,9 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.78rem;
+    font-size: 0.7rem;
     color: var(--text-secondary);
-    margin-bottom: 6px;
+    margin-bottom: 3px;
     font-weight: 500;
 }
 
@@ -314,11 +316,11 @@ body {
 }
 
 .ctrl .val {
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     color: var(--accent-green);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    min-width: 60px;
+    min-width: 50px;
     text-align: right;
 }
 
@@ -327,15 +329,15 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    padding: 14px 24px;
+    padding: 10px 16px;
     background: linear-gradient(135deg, var(--accent-green-dim), var(--accent-green));
     border: none;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     color: #fff;
     font-family: var(--font);
-    font-size: 0.9rem;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
     transition: var(--transition);
@@ -383,7 +385,7 @@ body {
 .match-btn-group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
 }
 
 .btn-icon {
@@ -395,7 +397,7 @@ body {
  * ═══════════════════════════════════════════════════════════════════ */
 
 .results-area {
-    min-height: 400px;
+    min-height: auto;
 }
 
 /* ── Placeholder ── */
@@ -404,7 +406,7 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 400px;
+    min-height: 180px;
     text-align: center;
     color: var(--text-muted);
 }
@@ -586,6 +588,10 @@ body {
     justify-content: center;
     z-index: 1000;
     animation: fadeIn 0.2s ease;
+}
+
+.loader-overlay[hidden] {
+    display: none !important;
 }
 
 .loader-card {
