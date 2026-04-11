@@ -940,42 +940,79 @@ inline cv::Mat draw_matches(
     const std::vector<MatchResult>& matches,
     int max_matches = 100)
 {
-    int rows = std::max(img1.rows, img2.rows);
-    int cols = img1.cols + img2.cols;
+    int target_rows = std::min(img1.rows, img2.rows);
+    int target_cols = std::min(img1.cols, img2.cols);
+    int rows = target_rows;
+    int cols = target_cols * 2;
 
     // Create side-by-side canvas (3-channel color)
     cv::Mat canvas(rows, cols, CV_8UC3, cv::Scalar(30, 30, 30));
 
-    // Copy img1 to left side
-    for (int y = 0; y < img1.rows; ++y)
-        for (int x = 0; x < img1.cols; ++x) {
-            if (img1.channels() == 3) {
-                canvas.at<cv::Vec3b>(y, x) = img1.at<cv::Vec3b>(y, x);
-            } else {
-                uchar v = img1.at<uchar>(y, x);
-                canvas.at<cv::Vec3b>(y, x) = cv::Vec3b(v, v, v);
-            }
-        }
+    auto sample_bgr = [](const cv::Mat& src, int sy, int sx) {
+        if (src.channels() == 3) return src.at<cv::Vec3b>(sy, sx);
+        uchar v = src.at<uchar>(sy, sx);
+        return cv::Vec3b(v, v, v);
+    };
 
-    // Copy img2 to right side
-    int offset_x = img1.cols;
-    for (int y = 0; y < img2.rows; ++y)
-        for (int x = 0; x < img2.cols; ++x) {
-            if (img2.channels() == 3) {
-                canvas.at<cv::Vec3b>(y, x + offset_x) = img2.at<cv::Vec3b>(y, x);
-            } else {
-                uchar v = img2.at<uchar>(y, x);
-                canvas.at<cv::Vec3b>(y, x + offset_x) = cv::Vec3b(v, v, v);
+    auto copy_normalized = [&](const cv::Mat& src, int dst_offset_x) {
+        double x_scale = (src.cols > 1 && target_cols > 1)
+            ? (double)(src.cols - 1) / (target_cols - 1)
+            : 0.0;
+        double y_scale = (src.rows > 1 && target_rows > 1)
+            ? (double)(src.rows - 1) / (target_rows - 1)
+            : 0.0;
+
+        for (int y = 0; y < target_rows; ++y) {
+            int sy = (int)std::round(y * y_scale);
+            sy = std::clamp(sy, 0, src.rows - 1);
+            for (int x = 0; x < target_cols; ++x) {
+                int sx = (int)std::round(x * x_scale);
+                sx = std::clamp(sx, 0, src.cols - 1);
+                canvas.at<cv::Vec3b>(y, x + dst_offset_x) = sample_bgr(src, sy, sx);
             }
         }
+    };
+
+    copy_normalized(img1, 0);
+    int offset_x = target_cols;
+    copy_normalized(img2, offset_x);
+
+    double kp1_sx = (img1.cols > 1 && target_cols > 1)
+        ? (double)(target_cols - 1) / (img1.cols - 1)
+        : 0.0;
+    double kp1_sy = (img1.rows > 1 && target_rows > 1)
+        ? (double)(target_rows - 1) / (img1.rows - 1)
+        : 0.0;
+    double kp2_sx = (img2.cols > 1 && target_cols > 1)
+        ? (double)(target_cols - 1) / (img2.cols - 1)
+        : 0.0;
+    double kp2_sy = (img2.rows > 1 && target_rows > 1)
+        ? (double)(target_rows - 1) / (img2.rows - 1)
+        : 0.0;
+
+    auto map_x = [&](double x, double s, int src_cols) {
+        if (src_cols <= 1 || target_cols <= 1) return 0;
+        int v = (int)std::lround(x * s);
+        return std::clamp(v, 0, target_cols - 1);
+    };
+
+    auto map_y = [&](double y, double s, int src_rows) {
+        if (src_rows <= 1 || target_rows <= 1) return 0;
+        int v = (int)std::lround(y * s);
+        return std::clamp(v, 0, target_rows - 1);
+    };
 
     // Draw keypoints as small circles
     for (auto& kp : kps1) {
-        draw_circle(canvas, {(int)kp.x, (int)kp.y}, 3,
+        int x = map_x(kp.x, kp1_sx, img1.cols);
+        int y = map_y(kp.y, kp1_sy, img1.rows);
+        draw_circle(canvas, {x, y}, 3,
                     cv::Scalar(0, 255, 0), 1);
     }
     for (auto& kp : kps2) {
-        draw_circle(canvas, {(int)kp.x + offset_x, (int)kp.y}, 3,
+        int x = map_x(kp.x, kp2_sx, img2.cols);
+        int y = map_y(kp.y, kp2_sy, img2.rows);
+        draw_circle(canvas, {x + offset_x, y}, 3,
                     cv::Scalar(0, 255, 0), 1);
     }
 
@@ -1003,8 +1040,12 @@ inline cv::Mat draw_matches(
         }
         cv::Scalar color((int)(b*255), (int)(g*255), (int)(r*255));
 
-        cv::Point p1((int)kps1[m.idx1].x, (int)kps1[m.idx1].y);
-        cv::Point p2((int)kps2[m.idx2].x + offset_x, (int)kps2[m.idx2].y);
+        cv::Point p1(
+            map_x(kps1[m.idx1].x, kp1_sx, img1.cols),
+            map_y(kps1[m.idx1].y, kp1_sy, img1.rows));
+        cv::Point p2(
+            map_x(kps2[m.idx2].x, kp2_sx, img2.cols) + offset_x,
+            map_y(kps2[m.idx2].y, kp2_sy, img2.rows));
         draw_line(canvas, p1, p2, color, 1);
         draw_circle(canvas, p1, 4, color, -1);
         draw_circle(canvas, p2, 4, color, -1);
